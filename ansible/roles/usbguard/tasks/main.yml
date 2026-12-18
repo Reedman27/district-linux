@@ -1,0 +1,47 @@
+---
+- name: Install USBGuard and its SELinux policy
+  ansible.builtin.dnf:
+    name: [usbguard, usbguard-selinux]
+    state: present
+
+# gnome-settings-daemon's USB protection talks to USBGuard over D-Bus and adds
+# an "allow every device" rule when the screen is unlocked. Keep the D-Bus
+# bridge off the machine so it can't.
+- name: Remove the USBGuard D-Bus bridge and desktop notifier
+  ansible.builtin.dnf:
+    name: [usbguard-dbus, usbguard-notifier]
+    state: absent
+
+- name: Set USBGuard daemon policy
+  ansible.builtin.lineinfile:
+    path: /etc/usbguard/usbguard-daemon.conf
+    regexp: "^{{ item.key }}="
+    line: "{{ item.key }}={{ item.value }}"
+  loop: "{{ usbguard_daemon_settings | dict2items }}"
+  notify: Restart usbguard
+
+- name: Install the district base rules
+  ansible.builtin.copy:
+    src: 10-district-base.conf
+    dest: /etc/usbguard/rules.d/10-district-base.conf
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart usbguard
+
+- name: Install rules for enrolled computer models
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: /etc/usbguard/rules.d/
+    owner: root
+    group: root
+    mode: "0600"
+  with_fileglob: "models/*.conf"
+  notify: Restart usbguard
+
+- name: Enable and start USBGuard
+  ansible.builtin.systemd_service:
+    name: usbguard
+    enabled: true
+    state: started
+  when: district_manage_services | bool

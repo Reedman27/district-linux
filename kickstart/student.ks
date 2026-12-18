@@ -17,7 +17,9 @@
 #    4. GRUB password hash      (grub2-mkpasswd-pbkdf2, on any AlmaLinux/Fedora machine)
 #
 #  Kickstart only builds the baseline. Ongoing settings (dconf, Firefox policy,
-#  the approved app list, Veyon, IdM/SSSD) are owned by Ansible after install.
+#  the approved app list, USB rules, Veyon, IdM/SSSD) are owned by Ansible after
+#  install. Files written below are byte-identical copies of ansible/roles/*/files;
+#  tests/validate.sh fails if they drift apart.
 # =====================================================================
 
 # ---------- Installer behaviour ----------
@@ -78,7 +80,7 @@ bootloader --timeout=1 --iscrypted --password=grub.pbkdf2.sha512.10000.REPLACE_M
 xconfig --startxonboot                    # boot straight to the GNOME login screen
 
 # ---------- Services ----------
-services --enabled=sshd,firewalld,chronyd,dnf-automatic.timer
+services --enabled=sshd,firewalld,chronyd,dnf-automatic.timer,usbguard
 
 # =====================================================================
 # No --exclude-weakdeps: on AlmaLinux 10.3 it drops 79 packages, including Wi-Fi
@@ -92,12 +94,20 @@ flatpak
 dnf-automatic                     # unattended security updates
 policycoreutils-python-utils       # provides semanage, used in %post
 openssh-server
+usbguard                          # USB device control (see %post section 4b)
+usbguard-selinux
+gnome-shell-extension-dash-to-dock   # dock
+gnome-shell-extension-apps-menu      # categorized "Applications" menu
+gnome-shell-extension-places-menu    # "Places" menu (Home, Documents, ...)
+# The tray extension (AppIndicator) comes from EPEL; installed in %post.
 
 # Students do not get these
 -ptyxis                           # GNOME's terminal on AlmaLinux 10
 -gnome-software                   # students use Bazaar (a Flatpak) on the filtered catalog
 -gnome-initial-setup              # no per-user setup wizard
 -gnome-tour                       # no "welcome tour"
+-usbguard-dbus                    # GNOME would use it to allow every USB device
+-usbguard-notifier
 %end
 
 # =====================================================================
@@ -138,30 +148,39 @@ EOF
 semanage login -m -s user_u -r s0 __default__
 semanage login -a -s unconfined_u -r s0-s0:c0.c1023 itadmin
 
-# ---------- 4. GNOME lockdown (dconf) ----------
+# ---------- 4. GNOME settings (dconf) ----------
 # The dconf package's own /etc/dconf/profile/user already reads the "local"
 # database, so it is NOT rewritten here (that would drop authselect's settings).
-# Locked keys cannot be changed by students; every other setting stays theirs.
+# 00-district-student: locked settings (security). 10-district-desktop: defaults
+# students may change (dock, buttons, A-Z app grid). See docs/desktop.md.
 mkdir -p /etc/dconf/db/local.d/locks
-#   disable-command-line          no Alt+F2 "run a command" box
-#   user-administration-disabled  no Users panel for adding/changing accounts
-#   idle-delay / lock-*           screen locks 10 minutes after the last input
-#   allow-extension-installation  no GNOME extensions from extensions.gnome.org
-#                                 (slide 7: curated extensions only)
 cat > /etc/dconf/db/local.d/00-district-student <<'EOF'
+# District Linux: settings students may NOT change (each key is locked in
+# locks/00-district-student). Everything else on the desktop is theirs.
+
 [org/gnome/desktop/lockdown]
+# no Alt+F2 "run a command" box; no Users panel for managing accounts
 disable-command-line=true
 user-administration-disabled=true
 
 [org/gnome/desktop/session]
+# screen locks 10 minutes after the last input
 idle-delay=uint32 600
 
 [org/gnome/desktop/screensaver]
 lock-enabled=true
 lock-delay=uint32 0
 
+[org/gnome/desktop/privacy]
+# GNOME's own USB protection would add an "allow everything" USBGuard rule
+# while the screen is unlocked. The district USBGuard policy is used instead.
+usb-protection=false
+
 [org/gnome/shell]
+# Only these system-installed extensions run; students can't add others.
 allow-extension-installation=false
+disable-user-extensions=false
+enabled-extensions=['dash-to-dock@micxgx.gmail.com', 'appindicatorsupport@rgcjonas.gmail.com', 'apps-menu@gnome-shell-extensions.gcampax.github.com', 'places-menu@gnome-shell-extensions.gcampax.github.com', 'background-logo@fedorahosted.org']
 EOF
 cat > /etc/dconf/db/local.d/locks/00-district-student <<'EOF'
 /org/gnome/desktop/lockdown/disable-command-line
@@ -169,9 +188,95 @@ cat > /etc/dconf/db/local.d/locks/00-district-student <<'EOF'
 /org/gnome/desktop/session/idle-delay
 /org/gnome/desktop/screensaver/lock-enabled
 /org/gnome/desktop/screensaver/lock-delay
+/org/gnome/desktop/privacy/usb-protection
 /org/gnome/shell/allow-extension-installation
+/org/gnome/shell/disable-user-extensions
+/org/gnome/shell/enabled-extensions
+EOF
+cat > /etc/dconf/db/local.d/10-district-desktop <<'EOF'
+# District Linux: desktop DEFAULTS. Not locked: students can change any of
+# these, and a student's own choice wins over the default.
+
+[org/gnome/desktop/wm/preferences]
+# minimize and maximize buttons, as on most desktops
+button-layout=':minimize,maximize,close'
+
+[org/gnome/shell]
+# No saved app grid layout: GNOME then sorts every app by name (A-Z).
+app-picker-layout=@aa{sv} []
+favorite-apps=['firefox.desktop', 'org.gnome.Nautilus.desktop', 'org.libreoffice.LibreOffice.desktop', 'io.github.kolunmi.Bazaar.desktop', 'com.bitwarden.desktop.desktop', 'org.gnome.TextEditor.desktop', 'org.gnome.Calculator.desktop']
+
+[org/gnome/shell/extensions/dash-to-dock]
+# start on the desktop, not in the Activities overview
+disable-overview-on-startup=true
+# USB storage is blocked, so don't show drive icons on the dock
+show-mounts=false
 EOF
 dconf update
+
+# ---------- 4a. Tray extension from a limited EPEL/CRB repo ----------
+# Wayland apps (Bitwarden and other Electron apps) show tray icons through
+# StatusNotifierItem; only the AppIndicator extension supports that. It is in
+# EPEL, and needs two libraries from CRB. This repo file exposes only those
+# five packages. Needs network during install; if it fails, Ansible installs it.
+cat > /etc/yum.repos.d/district-extras.repo <<'EOF'
+# District Linux: two tightly limited extra repositories, for the GNOME tray
+# extension only (AppIndicator, from EPEL) and the two libraries it needs
+# (from AlmaLinux's own CRB repository). "includepkgs" means dnf sees nothing
+# else from either repository. EPEL key fingerprint, as published by Fedora:
+# 7D8D 15CB FC4E 6268 8591 FB26 33D9 8517 E37E D158
+
+[district-epel]
+name=EPEL 10 (district: tray extension only)
+metalink=https://mirrors.fedoraproject.org/metalink?repo=epel-$releasever&arch=$basearch
+gpgcheck=1
+gpgkey=https://dl.fedoraproject.org/pub/epel/RPM-GPG-KEY-EPEL-10
+enabled=1
+includepkgs=gnome-shell-extension-appindicator libappindicator-gtk3 libindicator-gtk3
+
+[district-crb]
+name=AlmaLinux $releasever CRB (district: tray extension libraries only)
+mirrorlist=https://mirrors.almalinux.org/mirrorlist/$releasever/crb
+gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-AlmaLinux-10
+enabled=1
+includepkgs=libdbusmenu libdbusmenu-gtk3
+EOF
+dnf -y install gnome-shell-extension-appindicator || echo "WARNING: tray extension not installed; run Ansible"
+
+# ---------- 4b. USB device control (USBGuard) ----------
+# Default deny: only hubs and pure keyboards/mice are allowed; everything else
+# (flash drives, phones, network adapters, cameras...) is blocked at the device
+# level, before any driver binds. Enrolled hardware: rules.d/50-model-*.conf.
+# Recovery if a needed device is blocked: docs/usb-policy.md.
+sed -i -e 's/^ImplicitPolicyTarget=.*/ImplicitPolicyTarget=block/' \
+       -e 's/^PresentDevicePolicy=.*/PresentDevicePolicy=apply-policy/' \
+       -e 's/^PresentControllerPolicy=.*/PresentControllerPolicy=keep/' \
+       -e 's/^InsertedDevicePolicy=.*/InsertedDevicePolicy=apply-policy/' \
+       -e 's/^IPCAllowedUsers=.*/IPCAllowedUsers=root/' \
+       -e 's/^IPCAllowedGroups=.*/IPCAllowedGroups=wheel/' /etc/usbguard/usbguard-daemon.conf
+cat > /etc/usbguard/rules.d/10-district-base.conf <<'EOF'
+# District Linux: base USB policy for student workstations.
+# USBGuard checks rules from top to bottom and the first match decides.
+# A device that matches no rule is blocked (ImplicitPolicyTarget=block).
+#
+# Interface classes: 03 = HID (keyboards, mice), 09 = hub, 08 = storage,
+# 06 = still image/MTP (phones, cameras), 0e = video, e0 = Bluetooth,
+# ff = vendor-specific (USB network adapters, phones, many dongles).
+
+# Hubs, including the hubs inside docks, monitors and keyboards. A hub only
+# connects other devices; each of those is checked by these rules separately.
+allow with-interface match-all { 09:*:* }
+
+# Keyboards and mice: allowed only if EVERY interface is HID. "match-all"
+# means a device that also has a storage, network, audio or vendor interface
+# (for example a "keyboard" hiding a flash drive) is blocked as a whole.
+allow with-interface match-all { 03:*:* }
+
+# Hardware the district enrolled per computer model (built-in cameras,
+# Bluetooth, card readers) lives in 50-model-*.conf files next to this one.
+EOF
+chmod 600 /etc/usbguard/rules.d/10-district-base.conf
 
 # ---------- 5. Firefox ESR: district-managed policy ----------
 # Root-owned, world-readable (644): Firefox reads it, students can't edit it.
@@ -308,5 +413,6 @@ date -u +"BUILT=%Y-%m-%dT%H:%M:%SZ" >> /etc/district-release
 
 # ---------- 9. Correct SELinux labels on everything written above ----------
 restorecon -R /etc/ssh/sshd_config.d /etc/systemd /etc/dconf /etc/firefox \
-              /etc/district /etc/district-release /usr/local/sbin
+              /etc/district /etc/district-release /usr/local/sbin \
+              /etc/usbguard /etc/yum.repos.d
 %end

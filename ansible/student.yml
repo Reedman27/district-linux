@@ -1,0 +1,10 @@
+---
+# Ongoing configuration for District Linux student workstations.
+# Run from an IT machine:  ansible-playbook student.yml
+- name: Configure student workstations
+  hosts: students
+  become: true
+  roles:
+    - usbguard
+    - student_desktop
+    - student_apps

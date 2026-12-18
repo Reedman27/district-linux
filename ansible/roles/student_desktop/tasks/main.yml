@@ -1,0 +1,38 @@
+---
+- name: Add the limited EPEL/CRB repository for the tray extension
+  ansible.builtin.copy:
+    src: district-extras.repo
+    dest: /etc/yum.repos.d/district-extras.repo
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install the student desktop extensions
+  ansible.builtin.dnf:
+    name:
+      - gnome-shell-extension-dash-to-dock    # AlmaLinux AppStream
+      - gnome-shell-extension-apps-menu       # AlmaLinux AppStream
+      - gnome-shell-extension-places-menu     # AlmaLinux AppStream
+      - gnome-shell-extension-appindicator    # EPEL, via district-extras.repo
+    state: present
+
+- name: Create the dconf folders
+  ansible.builtin.file:
+    path: /etc/dconf/db/local.d/locks
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install district dconf settings and locks
+  ansible.builtin.copy:
+    src: "dconf/{{ item }}"
+    dest: "/etc/dconf/db/local.d/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - 00-district-student
+    - 10-district-desktop
+    - locks/00-district-student
+  notify: Update dconf

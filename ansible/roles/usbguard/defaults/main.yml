@@ -1,0 +1,13 @@
+---
+# Daemon settings the district relies on. These match USBGuard 1.1.4's
+# packaged defaults on AlmaLinux 10; Ansible keeps them that way.
+usbguard_daemon_settings:
+  ImplicitPolicyTarget: block        # no matching rule -> block
+  PresentDevicePolicy: apply-policy  # devices already plugged in at start are checked too
+  PresentControllerPolicy: keep      # leave the computer's own USB controllers alone
+  InsertedDevicePolicy: apply-policy # newly plugged devices are checked
+  IPCAllowedUsers: root
+  IPCAllowedGroups: wheel            # only admins may use the usbguard command
+
+# Set to false only for container tests, which have no systemd.
+district_manage_services: true

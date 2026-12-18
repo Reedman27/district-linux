@@ -1,0 +1,21 @@
+# District Linux: two tightly limited extra repositories, for the GNOME tray
+# extension only (AppIndicator, from EPEL) and the two libraries it needs
+# (from AlmaLinux's own CRB repository). "includepkgs" means dnf sees nothing
+# else from either repository. EPEL key fingerprint, as published by Fedora:
+# 7D8D 15CB FC4E 6268 8591 FB26 33D9 8517 E37E D158
+
+[district-epel]
+name=EPEL 10 (district: tray extension only)
+metalink=https://mirrors.fedoraproject.org/metalink?repo=epel-$releasever&arch=$basearch
+gpgcheck=1
+gpgkey=https://dl.fedoraproject.org/pub/epel/RPM-GPG-KEY-EPEL-10
+enabled=1
+includepkgs=gnome-shell-extension-appindicator libappindicator-gtk3 libindicator-gtk3
+
+[district-crb]
+name=AlmaLinux $releasever CRB (district: tray extension libraries only)
+mirrorlist=https://mirrors.almalinux.org/mirrorlist/$releasever/crb
+gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-AlmaLinux-10
+enabled=1
+includepkgs=libdbusmenu libdbusmenu-gtk3

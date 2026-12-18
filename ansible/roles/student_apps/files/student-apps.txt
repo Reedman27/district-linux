@@ -1,0 +1,7 @@
+# Approved student apps: one Flathub app ID per line. Owned by Ansible.
+io.github.kolunmi.Bazaar
+org.libreoffice.LibreOffice
+com.bitwarden.desktop
+org.gimp.GIMP
+org.videolan.VLC
+org.audacityteam.Audacity

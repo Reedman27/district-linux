@@ -1,0 +1,26 @@
+# District Linux: settings students may NOT change (each key is locked in
+# locks/00-district-student). Everything else on the desktop is theirs.
+
+[org/gnome/desktop/lockdown]
+# no Alt+F2 "run a command" box; no Users panel for managing accounts
+disable-command-line=true
+user-administration-disabled=true
+
+[org/gnome/desktop/session]
+# screen locks 10 minutes after the last input
+idle-delay=uint32 600
+
+[org/gnome/desktop/screensaver]
+lock-enabled=true
+lock-delay=uint32 0
+
+[org/gnome/desktop/privacy]
+# GNOME's own USB protection would add an "allow everything" USBGuard rule
+# while the screen is unlocked. The district USBGuard policy is used instead.
+usb-protection=false
+
+[org/gnome/shell]
+# Only these system-installed extensions run; students can't add others.
+allow-extension-installation=false
+disable-user-extensions=false
+enabled-extensions=['dash-to-dock@micxgx.gmail.com', 'appindicatorsupport@rgcjonas.gmail.com', 'apps-menu@gnome-shell-extensions.gcampax.github.com', 'places-menu@gnome-shell-extensions.gcampax.github.com', 'background-logo@fedorahosted.org']

@@ -1,0 +1,29 @@
+---
+- name: Create the policy and catalog folders
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /etc/firefox/policies
+    - /etc/district
+
+- name: Install the district Firefox policy
+  ansible.builtin.copy:
+    src: policies.json
+    dest: /etc/firefox/policies/policies.json
+    owner: root
+    group: root
+    mode: "0644"
+
+# district-flatpak-sync.timer (installed by the Kickstart) reads this list
+# daily and installs/updates the apps on it.
+- name: Install the approved student app list
+  ansible.builtin.copy:
+    src: student-apps.txt
+    dest: /etc/district/student-apps.txt
+    owner: root
+    group: root
+    mode: "0644"

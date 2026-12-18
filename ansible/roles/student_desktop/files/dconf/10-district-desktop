@@ -1,0 +1,17 @@
+# District Linux: desktop DEFAULTS. Not locked: students can change any of
+# these, and a student's own choice wins over the default.
+
+[org/gnome/desktop/wm/preferences]
+# minimize and maximize buttons, as on most desktops
+button-layout=':minimize,maximize,close'
+
+[org/gnome/shell]
+# No saved app grid layout: GNOME then sorts every app by name (A-Z).
+app-picker-layout=@aa{sv} []
+favorite-apps=['firefox.desktop', 'org.gnome.Nautilus.desktop', 'org.libreoffice.LibreOffice.desktop', 'io.github.kolunmi.Bazaar.desktop', 'com.bitwarden.desktop.desktop', 'org.gnome.TextEditor.desktop', 'org.gnome.Calculator.desktop']
+
+[org/gnome/shell/extensions/dash-to-dock]
+# start on the desktop, not in the Activities overview
+disable-overview-on-startup=true
+# USB storage is blocked, so don't show drive icons on the dock
+show-mounts=false
