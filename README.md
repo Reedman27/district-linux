@@ -1,5 +1,9 @@
 # District Linux
 
+> **On GitHub? This is a read-only mirror.** The project lives on Forgejo:
+> [serverhat.tail973a97.ts.net:8443/Reedman27/district-linux](https://serverhat.tail973a97.ts.net:8443/Reedman27/district-linux).
+> Open issues and pull requests there.
+
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
 [![Platform: AlmaLinux 10](https://img.shields.io/badge/platform-AlmaLinux%2010-0f4266.svg)](https://almalinux.org)
 [![Status: pre-pilot](https://img.shields.io/badge/status-pre--pilot-orange.svg)](#project-status)

@@ -6,6 +6,8 @@ while.
 
 ## Reporting bugs and asking for features
 
+The GitHub copy is a read-only push mirror; use Forgejo for issues and pull requests.
+
 Open an issue on the [repository](https://serverhat.tail973a97.ts.net:8443/Reedman27/district-linux/issues).
 Helpful reports say:
 
