@@ -78,7 +78,7 @@ reinstalling. The Ansible playbooks don't exist yet.
 ### Desktop and services
 - `xconfig --startxonboot`: boot to the graphical login (GDM). RHEL 10 has no X server; the option just sets
   the graphical boot target.
-- `services --enabled=sshd,firewalld,chronyd,dnf-automatic.timer`: Anaconda runs this after installing
+- `services --enabled=sshd,firewalld,chronyd,dnf-automatic.timer,usbguard`: Anaconda runs this after installing
   packages and **before `%post`**, so it can only enable units that packages installed. Units created in
   `%post` are enabled there with `systemctl enable`.
 
@@ -88,9 +88,13 @@ reinstalling. The Ansible playbooks don't exist yet.
   sounds tidy, but on AlmaLinux 10.3 it removes 79 packages, including Wi-Fi firmware, AMD CPU microcode,
   driverless printing and `brltty` (braille). Mixed refurbished hardware needs those.
 - Added: `firefox` (the ESR line), `flatpak`, `dnf-automatic`, `policycoreutils-python-utils` (`semanage`),
-  `openssh-server`.
+  `openssh-server`, `usbguard` + `usbguard-selinux` (USB device control), and the Dash to Dock, Apps Menu
+  and Places Menu GNOME extensions (see [desktop.md](desktop.md)).
 - Removed for students: `ptyxis` (terminal), `gnome-software` (students use Bazaar on the filtered catalog),
   `gnome-initial-setup`, `gnome-tour`. Checked: nothing else depends on them.
+- Never installed: `usbguard-dbus` and `usbguard-notifier`. With the D-Bus bridge present, GNOME's USB
+  protection adds an "allow every device" rule while the screen is unlocked
+  ([usb-policy.md](usb-policy.md#gnomes-usb-protection-is-turned-off)).
 
 ### `%post` (runs inside the new system, once)
 1. **SSH**: `10-district.conf` with `PermitRootLogin no`, `PasswordAuthentication no`,
@@ -100,14 +104,26 @@ reinstalling. The Ansible playbooks don't exist yet.
    `10-district.conf`.) Check on any machine with `sudo sshd -T | grep -i -e root -e allow`.
 2. **Text consoles**: `NAutoVTs=0`, `ReserveVT=0` stop login prompts on Ctrl+Alt+F3..F6. Cosmetic only.
 3. **SELinux logins**: see [SELinux decisions](#selinux-decisions).
-4. **dconf**: system settings + locks in `/etc/dconf/db/local.d/`, compiled by `dconf update`. The dconf
-   package's own `/etc/dconf/profile/user` already reads `local`, so it is left alone.
+4. **dconf**: `00-district-student` (locked security settings, with `locks/`) and `10-district-desktop`
+   (unlocked defaults: buttons, A–Z app grid, dock) in `/etc/dconf/db/local.d/`, compiled by
+   `dconf update`. The dconf package's own `/etc/dconf/profile/user` already reads `local`, so it is left
+   alone. See [desktop.md](desktop.md).
+   - 4a. **Tray extension**: writes `/etc/yum.repos.d/district-extras.repo` (EPEL + CRB, limited to five
+     packages by `includepkgs=`) and installs `gnome-shell-extension-appindicator`. Needs network; if it
+     fails, the install continues with a warning and Ansible installs it later.
+   - 4b. **USBGuard**: daemon settings (default block, check present and inserted devices, IPC for `wheel`
+     only) and `/etc/usbguard/rules.d/10-district-base.conf` (hubs and all-HID devices only). See
+     [usb-policy.md](usb-policy.md).
 5. **Firefox**: `/etc/firefox/policies/policies.json`. See [Firefox policy](#firefox-policy).
 6. **Flatpak**: approved list, sync script, daily timer. See [Flatpak distribution](#flatpak-distribution).
 7. **dnf-automatic**: security updates only, applied automatically daily (06:00 by the packaged timer), no
    automatic reboot.
 8. `/etc/district-release`: role and build time, so IT can tell how a machine was built.
 9. `restorecon`: gives every file written above its correct SELinux label.
+
+Files written by `%post` that Ansible also manages (dconf, repo file, USB rules, Firefox policy, app list)
+are byte-identical copies of `ansible/roles/*/files/`. `tests/check_kickstart_copies.py` fails if they
+differ.
 
 ## Security boundaries
 
@@ -258,6 +274,10 @@ but might break other things. Test before relying on it.
    - `sudo sshd -T | grep -i -e permitroot -e allowgroups` → `no`, `district-it`
    - `semanage login -l`; log in as student, `id -Z` → `user_u:...`
    - `systemctl list-timers` → `dnf-automatic.timer`, `district-flatpak-sync.timer`
+   - `sudo usbguard list-devices` → keyboard/mouse/hubs `allow`, everything else `block`; plug in a flash
+     drive and a phone: nothing happens on the desktop, and they show as `block`
+   - as student: dock at the bottom, tray icon when Bitwarden runs, minimise/maximise buttons, A–Z app grid;
+     `gnome-extensions list --enabled` shows five extensions
    - `flatpak list --system --app` → the six apps (after the first sync); `journalctl -u district-flatpak-sync`
    - Firefox → `about:policies` (no errors), `about:addons` (uBlock, can't remove)
    - GRUB menu: `e` asks for a password; normal boot doesn't
@@ -284,12 +304,22 @@ Run on 2026-12-17 on a Fedora development machine (no hypervisor; 5 GB RAM, so n
 | `district-flatpak-sync` run twice (test app) | both exit 0; 2nd run "Nothing to update" |
 | Filter with the real list | exactly the 6 approved apps visible |
 | Student per-user remote | **works without a password** (known gap) |
+| `tests/validate.sh` (ksvalidator, `bash -n`, JSON, units, Ansible syntax, Kickstart = Ansible copies) | all 7 pass; drift check fails when a copy is changed (negative test) |
+| New `%post` (with USBGuard, dconf desktop, tray repo) in a fresh AlmaLinux 10.3 container | exit 0; AppIndicator installed from the limited repo |
+| `district-extras.repo` | only the 5 intended packages visible |
+| dconf as `student`, desktop keys | 9 security keys `writable=false`; button layout, A–Z grid, favourites, dock keys writable with district values |
+| USBGuard config | daemon loads config and rules folder; rules file `0600`; `usbguard-dbus` absent |
+| USB rule logic vs real device descriptors (simulation) | keyboards/mice/hubs allowed; storage, phones, NICs, webcam, Bluetooth, headset, keyboard+storage blocked |
+| Ansible playbook, twice, on the Kickstarted container and on a plain one | 0 failures; 2nd run `changed=0` |
+| USB enforcement with real devices | **not done** (containers can't) |
 | Full install in a VM, GNOME login, SELinux in a real session, GRUB password, polkit prompts | **not done** |
 
 ## Known limitations
 
-- **Never installed in a VM.** Anaconda's ordering, the GRUB password, real SELinux sessions and polkit
-  prompts are untested.
+- **Never installed in a VM.** Anaconda's ordering, the GRUB password, real SELinux sessions, polkit
+  prompts and USBGuard on real devices are untested.
+- USB devices that present only keyboard/mouse interfaces are allowed, including keystroke injectors.
+- Built-in webcams and Bluetooth are blocked until each computer model is enrolled.
 - Students can install Flatpaks to their own account (no parental controls on AlmaLinux 10).
 - App updates are not tested by IT before they arrive (needs the district repository).
 - uBlock Origin can be paused per site, and its lists changed, by students.
