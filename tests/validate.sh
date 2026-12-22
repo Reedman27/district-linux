@@ -4,7 +4,7 @@
 #   ksvalidator   : python3 -m venv ~/.venvs/ks && ~/.venvs/ks/bin/pip install pykickstart
 #   ansible       : pip install ansible-core   (or: sudo dnf install ansible-core)
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 status=0
 pass() { echo "PASS    $1"; }
 fail() { echo "FAIL    $1"; status=1; }
