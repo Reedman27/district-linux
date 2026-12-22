@@ -220,7 +220,7 @@ More in [docs/student-kickstart.md](docs/student-kickstart.md#known-limitations)
 ## Development & AI Assistance
 
 District Linux was developed with substantial assistance from Anthropic's Claude AI models, primarily
-Claude Opus.
+Claude Opus (including Opus 5.6).
 
 The models assisted with research, the Kickstart and Ansible configuration, testing, security review and
 documentation.
