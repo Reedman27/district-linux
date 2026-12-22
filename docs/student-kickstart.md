@@ -196,7 +196,8 @@ district machines. Students see only that.
   1. writes `/etc/district/student-apps.filter`: `deny *`, `allow runtime/*`, then `allow app/<id>/*` for each
      approved app;
   2. adds Flathub system-wide **with that filter** (or updates the filter);
-  3. installs any approved app that is missing, and updates everything.
+  3. installs any approved app that is missing, and updates everything. If one app fails (renamed on Flathub, for
+     example), the others are still handled and the service ends as failed: `journalctl -u district-flatpak-sync`.
 - So the system catalog that Bazaar and `flatpak remote-ls` see contains **only approved apps** (tested:
   6 of 6 visible, nothing else). Runtimes stay visible because apps need them; they aren't apps.
 - Students can't install system-wide: Flatpak's polkit rules require an admin password unless you are in

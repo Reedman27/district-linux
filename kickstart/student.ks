@@ -363,10 +363,15 @@ flatpak remote-add --system --if-not-exists --filter="$filter" \
     flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak remote-modify --system --filter="$filter" flathub
 
+# One app that fails (renamed or removed on Flathub, say) must not stop the rest
+# from getting their updates. The service still ends as failed, so IT sees it.
+failed=0
 for app in "${apps[@]}"; do
-    flatpak install --system --noninteractive --or-update flathub "$app"
+    flatpak install --system --noninteractive --or-update flathub "$app" \
+        || { echo "district-flatpak-sync: could not install or update $app" >&2; failed=1; }
 done
-flatpak update --system --noninteractive
+flatpak update --system --noninteractive || failed=1
+exit "$failed"
 EOF
 chmod 755 /usr/local/sbin/district-flatpak-sync
 

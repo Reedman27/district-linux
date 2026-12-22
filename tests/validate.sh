@@ -23,6 +23,18 @@ bash -n "$tmp/post.sh" && pass "bash -n %post" || fail "bash -n %post"
 sed -n "/cat > \/usr\/local\/sbin\/district-flatpak-sync <<'EOF'/,/^EOF\$/p" kickstart/student.ks | sed '1d;$d' >"$tmp/sync.sh"
 bash -n "$tmp/sync.sh" && pass "bash -n district-flatpak-sync" || fail "bash -n district-flatpak-sync"
 
+# 2b. One app that can't be installed doesn't stop the others or the updates,
+#     and the run still counts as failed. Uses a stand-in "flatpak" command.
+mkdir -p "$tmp/bin" "$tmp/etc"
+printf '%s\n' '#!/bin/bash' 'echo "$*" >>"$FLATPAK_LOG"' '[[ "$*" != *"flathub org.example.Gone" ]]' >"$tmp/bin/flatpak"
+chmod +x "$tmp/bin/flatpak"
+printf '%s\n' '# comment' org.example.Gone org.example.Kept >"$tmp/etc/student-apps.txt"
+sed "s#/etc/district#$tmp/etc#g" "$tmp/sync.sh" >"$tmp/sync-test.sh"
+if ! FLATPAK_LOG="$tmp/flatpak.log" PATH="$tmp/bin:$PATH" bash "$tmp/sync-test.sh" 2>/dev/null \
+    && grep -q '^install .*org.example.Kept$' "$tmp/flatpak.log" && grep -q '^update ' "$tmp/flatpak.log"; then
+    pass "district-flatpak-sync carries on after one failed app"
+else fail "district-flatpak-sync carries on after one failed app"; fi
+
 # 3. Firefox policy is valid JSON
 python3 -m json.tool ansible/roles/student_apps/files/policies.json >/dev/null \
     && pass "policies.json is JSON" || fail "policies.json is JSON"
